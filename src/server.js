@@ -4,10 +4,8 @@ const { getPool, closePool } = require("./config/db");
 
 const PORT = Number(process.env.PORT || 5000);
 
-// ── للـ Vercel: export الـ app ──
 module.exports = app;
 
-// ── للـ local: شغّل السيرفر ──
 if (require.main === module) {
   async function start() {
     try {
