@@ -1,17 +1,18 @@
+// src/routes/doctors.routes.js
+"use strict";
+
 const express = require("express");
 const { sql, getPool } = require("../config/db");
-
 const { authenticate, requireRole } = require("../middleware/authorize");
+
 const router = express.Router();
-router.use(authenticate); // All routes require login
+router.use(authenticate);
 
-
-// GET /api/doctors
+// GET /api/doctors — all authenticated roles can list doctors
 router.get("/", async (req, res, next) => {
   try {
     const pool = await getPool();
-    const result = await pool
-      .request()
+    const result = await pool.request()
       .query("SELECT * FROM Doctor ORDER BY Doctor_ID DESC");
     res.json(result.recordset);
   } catch (err) {
@@ -19,15 +20,14 @@ router.get("/", async (req, res, next) => {
   }
 });
 
-// GET /api/doctors/:id
+// GET /api/doctors/:id — all authenticated roles
 router.get("/:id", async (req, res, next) => {
   try {
     const id = parseInt(req.params.id);
     if (isNaN(id)) return res.status(400).json({ message: "Invalid doctor ID" });
 
     const pool = await getPool();
-    const result = await pool
-      .request()
+    const result = await pool.request()
       .input("id", sql.Int, id)
       .query("SELECT * FROM Doctor WHERE Doctor_ID = @id");
 
@@ -40,8 +40,8 @@ router.get("/:id", async (req, res, next) => {
   }
 });
 
-// POST /api/doctors
-router.post("/", async (req, res, next) => {
+// POST /api/doctors — receptionist only (clinical admin task)
+router.post("/", requireRole("receptionist"), async (req, res, next) => {
   try {
     const { name, specialty, phone, email, workingHours } = req.body;
 
@@ -49,13 +49,12 @@ router.post("/", async (req, res, next) => {
       return res.status(400).json({ message: "name is required" });
 
     const pool = await getPool();
-    const result = await pool
-      .request()
-      .input("name",         sql.VarChar(100), name)
-      .input("specialty",    sql.VarChar(100), specialty    || null)
-      .input("phone",        sql.VarChar(20),  phone        || null)
-      .input("email",        sql.VarChar(100), email        || null)
-      .input("workingHours", sql.VarChar(100), workingHours || null)
+    const result = await pool.request()
+      .input("name",         sql.NVarChar(100), name)
+      .input("specialty",    sql.NVarChar(100), specialty    || null)
+      .input("phone",        sql.NVarChar(20),  phone        || null)
+      .input("email",        sql.NVarChar(100), email        || null)
+      .input("workingHours", sql.NVarChar(100), workingHours || null)
       .query(`
         INSERT INTO Doctor (Name, Specialty, Phone, Email, WorkingHours)
         OUTPUT INSERTED.*
@@ -68,26 +67,24 @@ router.post("/", async (req, res, next) => {
   }
 });
 
-// PUT /api/doctors/:id
-router.put("/:id", async (req, res, next) => {
+// PUT /api/doctors/:id — receptionist only
+router.put("/:id", requireRole("receptionist"), async (req, res, next) => {
   try {
     const id = parseInt(req.params.id);
     if (isNaN(id)) return res.status(400).json({ message: "Invalid doctor ID" });
 
     const { name, specialty, phone, email, workingHours } = req.body;
-
     if (!name)
       return res.status(400).json({ message: "name is required" });
 
     const pool = await getPool();
-    const result = await pool
-      .request()
-      .input("id",           sql.Int,          id)
-      .input("name",         sql.VarChar(100), name)
-      .input("specialty",    sql.VarChar(100), specialty    || null)
-      .input("phone",        sql.VarChar(20),  phone        || null)
-      .input("email",        sql.VarChar(100), email        || null)
-      .input("workingHours", sql.VarChar(100), workingHours || null)
+    const result = await pool.request()
+      .input("id",           sql.Int,           id)
+      .input("name",         sql.NVarChar(100), name)
+      .input("specialty",    sql.NVarChar(100), specialty    || null)
+      .input("phone",        sql.NVarChar(20),  phone        || null)
+      .input("email",        sql.NVarChar(100), email        || null)
+      .input("workingHours", sql.NVarChar(100), workingHours || null)
       .query(`
         UPDATE Doctor
         SET
@@ -109,15 +106,14 @@ router.put("/:id", async (req, res, next) => {
   }
 });
 
-// DELETE /api/doctors/:id
-router.delete("/:id", async (req, res, next) => {
+// DELETE /api/doctors/:id — receptionist only
+router.delete("/:id", requireRole("receptionist"), async (req, res, next) => {
   try {
     const id = parseInt(req.params.id);
     if (isNaN(id)) return res.status(400).json({ message: "Invalid doctor ID" });
 
     const pool = await getPool();
-    const result = await pool
-      .request()
+    const result = await pool.request()
       .input("id", sql.Int, id)
       .query("DELETE FROM Doctor OUTPUT DELETED.Doctor_ID WHERE Doctor_ID = @id");
 

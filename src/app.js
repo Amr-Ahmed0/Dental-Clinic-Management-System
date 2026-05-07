@@ -11,6 +11,10 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// ── Serve frontend static files ──────────────────────────────
+const path = require("path");
+app.use(express.static(path.join(__dirname, "..", "Frontend")));
+
 // ── Health check ─────────────────────────────────────────────
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", message: "Dental clinic API is running" });

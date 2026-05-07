@@ -563,7 +563,7 @@ body {
    ============================================ */
 .dashboard-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 1.5rem;
 }
 
@@ -573,6 +573,8 @@ body {
   box-shadow: var(--shadow);
   border: 1px solid var(--gray-200);
   overflow: hidden;
+  width: 100%;
+  margin-top: 1rem;
 }
 
 .panel-header {

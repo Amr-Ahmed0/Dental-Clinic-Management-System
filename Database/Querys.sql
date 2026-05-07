@@ -22,6 +22,9 @@ SELECT * FROM Invoice;
 -- Retrieve all data from Payment table
 SELECT * FROM Payment;
 
+-- Retrieve all data from SystemUser table
+    SELECT * FROM SystemUser;
+
 SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS 
 WHERE TABLE_NAME = 'SystemUser';
 

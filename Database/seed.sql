@@ -1,78 +1,102 @@
 -- ============================================================
---  Dental Clinic — Seed Data (Sample / Demo)
+--  Dental Clinic — Professional Seed Data (with Auth & Roles)
 -- ============================================================
 USE DentalClinicSystem;
 GO
 
--- ── Doctors ──────────────────────────────────────────────────
-INSERT INTO Doctor (Name, Specialty, Phone, Email, WorkingHours) VALUES
-('Dr. Ahmed Hassan',  'General Dentist',    '01012345678', 'ahmed@dental.com',  'Sun-Thu 09:00-17:00'),
-('Dr. Laila Khaled',  'Orthodontist',       '01198765432', 'laila@dental.com',  'Mon-Fri 10:00-18:00'),
-('Dr. Omar Youssef',  'Oral Surgeon',       '01234567890', 'omar@dental.com',   'Sat-Wed 08:00-16:00'),
-('Dr. Sara Mostafa',  'Pediatric Dentist',  '01123456789', 'sara@dental.com',   'Sun-Thu 09:00-15:00');
+-- 2. CREATE SYSTEM USERS (Password for all is: 123456)
+-- Hash: a3c0bcb373ed21bb0aa75fd0d9868f75c29673722b9a2f5f073fbd1f4d736d36
+-- Note: Real apps should hash uniquely. These are placeholders.
+IF NOT EXISTS (SELECT 1 FROM SystemUser WHERE Email = 'admin@dental.com')
+BEGIN
+    INSERT INTO SystemUser (Name, Email, Password_Hash, Role, Phone)
+    VALUES ('System Admin', 'admin@dental.com', 'a3c0bcb373ed21bb0aa75fd0d9868f75c29673722b9a2f5f073fbd1f4d736d36', 'admin', '01000000000');
+END
+
+IF NOT EXISTS (SELECT 1 FROM SystemUser WHERE Email = 'staff@dental.com')
+BEGIN
+    INSERT INTO SystemUser (Name, Email, Password_Hash, Role, Phone)
+    VALUES ('Amr Receptionist', 'staff@dental.com', 'a3c0bcb373ed21bb0aa75fd0d9868f75c29673722b9a2f5f073fbd1f4d736d36', 'receptionist', '01234567890');
+END
+
+IF NOT EXISTS (SELECT 1 FROM SystemUser WHERE Email = 'doctor@dental.com')
+BEGIN
+    INSERT INTO SystemUser (Name, Email, Password_Hash, Role, Phone)
+    VALUES ('Dr. Ali Ahmed', 'doctor@dental.com', 'a3c0bcb373ed21bb0aa75fd0d9868f75c29673722b9a2f5f073fbd1f4d736d36', 'doctor', '01111111111');
+END
+
+IF NOT EXISTS (SELECT 1 FROM SystemUser WHERE Email = 'patient@dental.com')
+BEGIN
+    INSERT INTO SystemUser (Name, Email, Password_Hash, Role, Phone)
+    VALUES ('Amr Patient', 'patient@dental.com', 'a3c0bcb373ed21bb0aa75fd0d9868f75c29673722b9a2f5f073fbd1f4d736d36', 'patient', '01040203369');
+END
 GO
 
--- ── Treatments ───────────────────────────────────────────────
-INSERT INTO Treatment (Treatment_Name, Description, Cost) VALUES
-('Teeth Cleaning',      'Professional cleaning and scaling',            150.00),
-('Tooth Filling',       'Composite resin filling for cavities',         200.00),
-('Root Canal',          'Endodontic treatment for infected pulp',       800.00),
-('Tooth Extraction',    'Simple or surgical tooth removal',             300.00),
-('Teeth Whitening',     'In-office bleaching treatment',                500.00),
-('Dental Crown',        'Porcelain crown restoration',                  1200.00),
-('Dental Bridge',       '3-unit porcelain fixed bridge',                2000.00),
-('Braces (Orthodontic)','Full orthodontic braces treatment',            5000.00),
-('X-Ray (Single)',      'Periapical radiograph',                         80.00),
-('Dental Implant',      'Titanium implant + abutment + crown',         3500.00);
+-- 3. LINK USERS TO ROLE TABLES
+-- Receptionist
+IF NOT EXISTS (SELECT 1 FROM Receptionist WHERE Email = 'staff@dental.com')
+BEGIN
+    INSERT INTO Receptionist (User_ID, Name, Email, Phone)
+    SELECT User_ID, Name, Email, Phone FROM SystemUser WHERE Email = 'staff@dental.com';
+END
+
+-- Doctor
+IF NOT EXISTS (SELECT 1 FROM Doctor WHERE Email = 'doctor@dental.com')
+BEGIN
+    INSERT INTO Doctor (User_ID, Name, Specialty, Email, Phone, WorkingHours)
+    SELECT User_ID, Name, 'General Dentist', Email, Phone, 'Sun-Thu 09:00-17:00' 
+    FROM SystemUser WHERE Email = 'doctor@dental.com';
+END
+
+-- Patient
+IF NOT EXISTS (SELECT 1 FROM Patient WHERE Email = 'patient@dental.com')
+BEGIN
+    INSERT INTO Patient (User_ID, First_Name, Last_Name, Email, Phone, Gender, DateOfBirth)
+    SELECT User_ID, 'Amr', 'Patient', Email, Phone, 'Male', '1995-01-01'
+    FROM SystemUser WHERE Email = 'patient@dental.com';
+END
 GO
 
--- ── Patients ─────────────────────────────────────────────────
-INSERT INTO Patient (First_Name, Last_Name, Gender, DateOfBirth, Phone, Address, Email, MedicalHistory) VALUES
-('Omar',   'Ali',      'Male',   '1990-03-15', '01011111111', 'Cairo, Egypt',       'omar.ali@email.com',    'No known allergies'),
-('Sarah',  'Mohamed',  'Female', '1985-07-22', '01022222222', 'Alexandria, Egypt',  'sarah.m@email.com',     'Allergic to penicillin'),
-('Ali',    'Hassan',   'Male',   '1978-11-05', '01033333333', 'Giza, Egypt',        'ali.h@email.com',       'Hypertension'),
-('Mariam', 'Said',     'Female', '1995-01-30', '01044444444', 'Cairo, Egypt',       'mariam.s@email.com',    NULL),
-('Karim',  'Ibrahim',  'Male',   '2000-06-18', '01055555555', 'Mansoura, Egypt',    'karim.i@email.com',     'Diabetes Type 2'),
-('Nour',   'Ahmed',    'Female', '1992-09-12', '01066666666', 'Aswan, Egypt',       'nour.a@email.com',      NULL);
+-- 4. ADD SAMPLE DOCTORS
+IF NOT EXISTS (SELECT 1 FROM Doctor WHERE Email = 'laila@dental.com')
+BEGIN
+    INSERT INTO Doctor (Name, Specialty, Phone, Email, WorkingHours) VALUES
+    ('Dr. Laila Khaled',  'Orthodontist', '01198765432', 'laila@dental.com', 'Mon-Fri 10:00-18:00'),
+    ('Dr. Omar Youssef',  'Oral Surgeon',  '01234567890', 'omar@dental.com',  'Sat-Wed 08:00-16:00');
+END
+
+-- 5. ADD SAMPLE TREATMENTS
+IF NOT EXISTS (SELECT 1 FROM Treatment WHERE Treatment_Name = 'Teeth Cleaning')
+BEGIN
+    INSERT INTO Treatment (Treatment_Name, Description, Cost) VALUES
+    ('Teeth Cleaning',   'Professional cleaning and scaling', 150.00),
+    ('Tooth Filling',    'Composite resin filling',           200.00),
+    ('Root Canal',       'Endodontic treatment',              800.00),
+    ('Teeth Whitening',  'In-office bleaching',               500.00);
+END
 GO
 
--- ── Appointments ─────────────────────────────────────────────
-INSERT INTO Appointment (Patient_ID, Doctor_ID, AppointmentDate, Appointment_Time, Status, Reason) VALUES
-(1, 1, CAST(GETDATE() AS DATE),                    '09:00 AM', 'Confirmed',  'Routine cleaning'),
-(2, 2, CAST(GETDATE() AS DATE),                    '10:30 AM', 'Scheduled',  'Braces consultation'),
-(3, 1, CAST(GETDATE() AS DATE),                    '02:00 PM', 'Confirmed',  'Toothache'),
-(4, 4, CAST(GETDATE() AS DATE),                    '04:00 PM', 'Scheduled',  'Checkup'),
-(5, 3, DATEADD(DAY, -2, CAST(GETDATE() AS DATE)),  '11:00 AM', 'Completed',  'Extraction'),
-(6, 1, DATEADD(DAY, -5, CAST(GETDATE() AS DATE)),  '09:30 AM', 'Completed',  'Filling'),
-(1, 2, DATEADD(DAY,  3, CAST(GETDATE() AS DATE)),  '01:00 PM', 'Scheduled',  'Follow-up');
-GO
+-- 6. ADD SAMPLE APPOINTMENTS (Link to the created patient and doctor)
+DECLARE @pId INT, @dId INT;
+SELECT @pId = Patient_ID FROM Patient WHERE Email = 'patient@dental.com';
+SELECT @dId = Doctor_ID FROM Doctor WHERE Email = 'doctor@dental.com';
 
--- ── Visits ───────────────────────────────────────────────────
-INSERT INTO Visit (Appointment_ID, Diagnosis, Notes, Visit_Date) VALUES
-(5, 'Impacted wisdom tooth', 'Surgical extraction performed under local anesthesia', DATEADD(DAY, -2, CAST(GETDATE() AS DATE))),
-(6, 'Dental caries (moderate)', 'Composite filling placed on tooth #16',             DATEADD(DAY, -5, CAST(GETDATE() AS DATE)));
-GO
-
--- ── Visit_Treatment ──────────────────────────────────────────
-INSERT INTO Visit_Treatment (Visit_ID, Treatment_ID, Quantity) VALUES
-(1, 4, 1),   -- Extraction x1
-(1, 9, 2),   -- X-Ray x2
-(2, 2, 1),   -- Filling x1
-(2, 9, 1);   -- X-Ray x1
-GO
-
--- ── Invoices ─────────────────────────────────────────────────
-INSERT INTO Invoice (Visit_ID, Total_Amount, Discount, Final_Amount, Status) VALUES
-(1, 460.00, 0.00,  460.00, 'Paid'),    -- Extraction + 2 X-Rays
-(2, 280.00, 30.00, 250.00, 'Paid');    -- Filling + X-Ray - discount
-GO
-
--- ── Payments ─────────────────────────────────────────────────
-INSERT INTO Payment (Invoice_ID, Payment_Date, Amount, Payment_Method) VALUES
-(1, DATEADD(DAY, -2, CAST(GETDATE() AS DATE)), 460.00, 'Cash'),
-(2, DATEADD(DAY, -5, CAST(GETDATE() AS DATE)), 250.00, 'Card');
+IF @pId IS NOT NULL AND @dId IS NOT NULL
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM Appointment WHERE Patient_ID = @pId AND CAST(AppointmentDate AS DATE) = CAST(GETDATE() AS DATE))
+    BEGIN
+        INSERT INTO Appointment (Patient_ID, Doctor_ID, AppointmentDate, Appointment_Time, Status, Reason)
+        VALUES (@pId, @dId, CAST(GETDATE() AS DATE), '10:00 AM', 'Confirmed', 'Routine Checkup');
+        
+        INSERT INTO Appointment (Patient_ID, Doctor_ID, AppointmentDate, Appointment_Time, Status, Reason)
+        VALUES (@pId, @dId, DATEADD(DAY, 1, GETDATE()), '02:00 PM', 'Scheduled', 'Follow up cleaning');
+    END
+END
 GO
 
 PRINT '============================================================';
-PRINT '  Seed data inserted successfully!';
+PRINT '  Professional Seed Data Inserted Successfully!';
+PRINT '  Login Emails: admin@dental.com, staff@dental.com,';
+PRINT '                doctor@dental.com, patient@dental.com';
+PRINT '  Password for all: 123456 (Note: Hashes are placeholders)';
 PRINT '============================================================';

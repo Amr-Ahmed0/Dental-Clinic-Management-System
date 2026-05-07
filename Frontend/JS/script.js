@@ -1,13 +1,31 @@
 // ============================================================
     //  CONFIG
     // ============================================================
-    const API = 'http://localhost:5000/api';
+    const API = 'http://localhost:5001/api';
 
     // ============================================================
     //  AUTH STATE
     // ============================================================
     let authToken = localStorage.getItem('dental_token') || null;
     let currentUser = JSON.parse(localStorage.getItem('dental_user') || 'null');
+
+    // Stub hoisted — real implementations defined after DOM is ready
+    function showAuthOverlay() {
+        const ov = document.getElementById('authOverlay');
+        if (ov) ov.style.display = 'flex';
+        const sb = document.getElementById('sidebar');
+        if (sb) sb.style.display = 'none';
+        const mw = document.querySelector('.main-wrapper');
+        if (mw) mw.style.display = 'none';
+    }
+    function hideAuthOverlay() {
+        const ov = document.getElementById('authOverlay');
+        if (ov) ov.style.display = 'none';
+        const sb = document.getElementById('sidebar');
+        if (sb) sb.style.display = '';
+        const mw = document.querySelector('.main-wrapper');
+        if (mw) mw.style.display = '';
+    }
 
     function getAuthHeaders() {
         return {
@@ -22,15 +40,15 @@
     function getUserRole() {
         return ((currentUser && (currentUser.role || currentUser.Role)) || '').toLowerCase();
     }
-    function isAdmin()   { return getUserRole() === 'admin'; }
-    function isDoctor()  { return getUserRole() === 'doctor'; }
-    function isPatient() { return getUserRole() === 'patient'; }
+    function isDoctor()       { return getUserRole() === 'doctor'; }
+    function isPatient()      { return getUserRole() === 'patient'; }
+    function isReceptionist() { return getUserRole() === 'receptionist'; }
 
     // Pages each role may access
     const ROLE_PAGES = {
-        admin:   ['dashboard', 'patients', 'doctors', 'appointments', 'payments'],
-        doctor:  ['dashboard', 'patients', 'appointments', 'payments'],
-        patient: ['dashboard', 'appointments', 'payments'],
+        receptionist: ['dashboard', 'patients', 'doctors', 'appointments', 'payments', 'profile'],
+        doctor:       ['dashboard', 'patients', 'appointments', 'profile'],
+        patient:      ['dashboard', 'appointments', 'payments', 'profile'],
     };
 
     function canAccessPage(pageId) {
@@ -44,9 +62,8 @@
         if (!currentUser) return 'User';
         const fullName = currentUser.name || currentUser.Name || 'User';
         const firstName = fullName.split(' ')[0];
-        if (isAdmin())   return 'Admin ' + firstName;
-        if (isDoctor())  return 'Dr. ' + firstName;
-        return firstName; // patient — just first name
+        if (isDoctor()) return 'Dr. ' + firstName;
+        return firstName;
     }
 
     function saveAuth(token, user) {
@@ -69,13 +86,15 @@
         const nameEl    = document.getElementById('sidebarUserName');
         const roleEl    = document.getElementById('sidebarUserRole');
         const logoutBtn = document.getElementById('logoutBtn');
+        const headerAv  = document.getElementById('headerAvatar');
         if (isAuthenticated() && currentUser) {
             userEl.style.display    = 'flex';
             logoutBtn.style.display = 'flex';
+            const initial = (currentUser.name || currentUser.Name || 'U')[0].toUpperCase();
             nameEl.textContent   = getWelcomeName();
             roleEl.textContent   = getUserRole();
-            avatarEl.textContent = (currentUser.name || currentUser.Name || 'U')[0].toUpperCase();
-            // Role-based nav visibility
+            avatarEl.textContent = initial;
+            if (headerAv) headerAv.textContent = initial;
             applyRoleNavVisibility();
         } else {
             userEl.style.display    = 'none';
@@ -90,6 +109,14 @@
             const page = btn.getAttribute('data-page');
             btn.style.display = allowed.includes(page) ? '' : 'none';
         });
+
+        // Hide administrative buttons for non-receptionists
+        const isRec = isReceptionist();
+        const addPatBtn = document.querySelector('#patients .add-btn');
+        if (addPatBtn) addPatBtn.style.setProperty('display', isRec ? '' : 'none', 'important');
+        
+        const addDocBtn = document.querySelector('#doctors .add-btn');
+        if (addDocBtn) addDocBtn.style.setProperty('display', isRec ? '' : 'none', 'important');
     }
 
     function updateWelcomeBanner() {
@@ -107,10 +134,9 @@
         });
         const data = await res.json().catch(() => ({}));
         if (res.status === 401) {
-            // Token expired or invalid — redirect to login
             clearAuth();
             updateSidebarUser();
-            showPage('login');
+            showAuthOverlay();
             throw new Error('Session expired. Please log in again.');
         }
         if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
@@ -151,42 +177,37 @@
     // ============================================================
     //  PAGE NAVIGATION + PROTECTED ROUTES
     // ============================================================
-    const PUBLIC_PAGES = ['login'];
+    const PUBLIC_PAGES = [];
+
 
     function showPage(pageId) {
-        // Protect all non-login pages
-        if (!PUBLIC_PAGES.includes(pageId) && !isAuthenticated()) {
-            showPage('login');
+        if (pageId === 'login') {
+            if (isAuthenticated()) { showPage('dashboard'); return; }
+            showAuthOverlay();
             return;
         }
-        // Prevent authenticated users from seeing the login page
-        if (pageId === 'login' && isAuthenticated()) {
-            // Redirect based on role
-            const role = getUserRole();
+        if (!isAuthenticated()) { showAuthOverlay(); return; }
+        if (!canAccessPage(pageId)) {
+            toast('Access denied for your role.', true);
             showPage('dashboard');
             return;
         }
-        // Role-based access control
-        if (isAuthenticated() && !PUBLIC_PAGES.includes(pageId) && !canAccessPage(pageId)) {
-            alert('Access denied: your role does not allow access to this page.');
-            showPage('dashboard');
-            return;
-        }
-
+        hideAuthOverlay();
         document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
         document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
-        document.getElementById(pageId).classList.add('active');
+        const pageEl = document.getElementById(pageId);
+        if (pageEl) pageEl.classList.add('active');
         const btn = document.querySelector(`.nav-item[data-page="${pageId}"]`);
         if (btn) btn.classList.add('active');
         if (window.innerWidth <= 767) closeSidebar();
         window.scrollTo({ top: 0, behavior: 'smooth' });
 
-        // Lazy-load page data
         if (pageId === 'dashboard')    { loadDashboardStats(); loadTodayAppointments(); }
-        if (pageId === 'patients')     loadPatients();
+        if (pageId === 'patients')     { loadPatients(); populatePatientDoctorDropdown(); }
         if (pageId === 'doctors')      loadDoctors();
         if (pageId === 'appointments') { loadAppointments(); populateApptDropdowns(); }
         if (pageId === 'payments')     { loadInvoices(); loadPayments(); loadPaymentStats(); populatePaymentInvoiceDropdown(); }
+        if (pageId === 'profile')      loadProfile();
     }
 
     // ============================================================
@@ -250,6 +271,7 @@
             updateWelcomeBanner();
             toast('Welcome back, ' + getWelcomeName() + '! 👋');
             document.getElementById('loginForm').reset();
+            hideAuthOverlay();
             showPage('dashboard');
         } catch (err) {
             errEl.textContent = err.message;
@@ -263,6 +285,7 @@
         const name     = document.getElementById('regName').value.trim();
         const email    = document.getElementById('regEmail').value.trim();
         const role     = document.getElementById('regRole').value;
+        const phone    = document.getElementById('regPhone').value.trim();
         const password = document.getElementById('regPassword').value;
         const confirm  = document.getElementById('regConfirm').value;
         const errEl    = document.getElementById('registerError');
@@ -271,11 +294,15 @@
         const spinner  = document.getElementById('registerSpinner');
 
         errEl.textContent = '';
-        ['regNameErr','regEmailErr','regPasswordErr','regConfirmErr'].forEach(id => document.getElementById(id).textContent = '');
+        ['regNameErr','regEmailErr','regPhoneErr','regPasswordErr','regConfirmErr'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = '';
+        });
 
         let valid = true;
         if (!name)    { document.getElementById('regNameErr').textContent = 'Name is required'; valid = false; }
         if (!email)   { document.getElementById('regEmailErr').textContent = 'Email is required'; valid = false; }
+        if (!phone)   { document.getElementById('regPhoneErr').textContent = 'Phone is required'; valid = false; }
         if (!password || password.length < 6) { document.getElementById('regPasswordErr').textContent = 'Password must be at least 6 characters'; valid = false; }
         if (password !== confirm) { document.getElementById('regConfirmErr').textContent = 'Passwords do not match'; valid = false; }
         if (!valid) return;
@@ -285,7 +312,7 @@
             const res = await fetch(API + '/auth/register', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name, email, password, confirmPassword: confirm, role }),
+                body: JSON.stringify({ name, email, password, confirmPassword: confirm, role, phone }),
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data.message || 'Registration failed');
@@ -295,6 +322,7 @@
             updateWelcomeBanner();
             toast('Account created! Welcome, ' + getWelcomeName() + '! 🎉');
             document.getElementById('registerForm').reset();
+            hideAuthOverlay();
             showPage('dashboard');
         } catch (err) {
             errEl.textContent = err.message;
@@ -308,7 +336,7 @@
         clearAuth();
         updateSidebarUser();
         toast('Logged out successfully.');
-        showPage('login');
+        showAuthOverlay();
     }
 
     // ============================================================
@@ -316,25 +344,43 @@
     // ============================================================
     async function loadDashboardStats() {
         try {
-            const s = await apiFetch('/dashboard/stats');
-            document.getElementById('stat-patients').textContent     = s.totalPatients;
-            document.getElementById('stat-doctors').textContent      = s.totalDoctors;
-            document.getElementById('stat-appointments').textContent = s.totalAppointments;
-            document.getElementById('stat-revenue').textContent      = '$' + Number(s.totalRevenue).toLocaleString();
-            document.getElementById('stat-visits').textContent       = s.totalVisits;
-            document.getElementById('stat-invoices').textContent     = s.totalInvoices;
-            if (document.getElementById('pay-revenue'))
-                document.getElementById('pay-revenue').textContent   = '$' + Number(s.totalRevenue).toLocaleString();
-            document.getElementById('apiStatus').textContent  = '✅ Connected';
-            document.getElementById('dbStatus').textContent   = '✅ Online';
-        } catch (e) {
-            document.getElementById('apiStatus').textContent = '❌ ' + e.message;
-            document.getElementById('dbStatus').textContent  = '❌ Check connection';
-        }
+            const s    = await apiFetch('/dashboard/stats');
+            const role = getUserRole();
+            const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+            const show = (id, visible) => { const el = document.getElementById(id); if (el) el.style.display = visible ? '' : 'none'; };
+
+            if (role === 'receptionist') {
+                setText('stat-patients',     s.totalPatients     ?? '—');
+                setText('stat-appointments', s.todayAppointments ?? '—');
+                setText('stat-revenue',      '$'+Number(s.totalRevenue||0).toLocaleString());
+                
+                show('card-patients', true); show('card-doctors', false); show('card-appointments', true); 
+                show('card-revenue', true); show('card-visits', false); show('card-invoices', false);
+                show('qa-patient', true); show('qa-appointment', true); show('qa-doctor', true); show('qa-invoice', true);
+            } else if (role === 'doctor') {
+                setText('stat-patients',     s.totalPatients     ?? '—');
+                setText('stat-doctors',      s.totalDoctors      ?? '—');
+                setText('stat-appointments', s.myAppointments    ?? '—');
+                
+                show('card-patients', true); show('card-doctors', true); show('card-appointments', true); 
+                show('card-revenue', false); show('card-visits', false); show('card-invoices', false);
+                show('quickActionsSection', false); // Doctors don't have quick actions
+            } else if (role === 'patient') {
+                setText('stat-doctors',      s.totalDoctors         ?? '—');
+                setText('stat-revenue',      '$'+(Number(s.outstandingBalance||0).toLocaleString()));
+                setText('stat-appointments', s.upcomingAppointments ?? '—');
+                const tRev = document.getElementById('title-revenue'); if(tRev) tRev.textContent = 'Outstanding Balance';
+                
+                show('card-patients', false); show('card-doctors', true); show('card-appointments', true); 
+                show('card-revenue', true); show('card-visits', false); show('card-invoices', false);
+                show('quickActionsSection', false); // Patients don't have quick actions
+            }
+        } catch (e) { console.error('Dashboard stats error:', e.message); }
     }
 
     async function loadTodayAppointments() {
-        const container = document.getElementById('todayAppointments');
+        const container = document.getElementById('todayAppointments') || document.getElementById('upcomingAppointments');
+        if (!container) return;
         try {
             const list = await apiFetch('/dashboard/today-appointments');
             if (!list.length) {
@@ -357,6 +403,48 @@
     }
 
     // ============================================================
+    //  PROFILE
+    // ============================================================
+    async function loadProfile() {
+        try {
+            const p = await apiFetch('/auth/profile');
+            const init = (p.name || 'U')[0].toUpperCase();
+            const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v || '—'; };
+            setText('profileName', p.name);
+            setText('profileEmail', p.email);
+            setText('profileRole', p.role ? p.role.charAt(0).toUpperCase()+p.role.slice(1) : '—');
+            setText('profilePhone', p.phone);
+            setText('profileCreatedAt', p.createdAt ? new Date(p.createdAt).toLocaleDateString() : '—');
+            const avBig = document.getElementById('profileAvatarBig');
+            if (avBig) avBig.textContent = init;
+            const badge = document.getElementById('profileRoleBadge');
+            if (badge) badge.textContent = p.role ? p.role.charAt(0).toUpperCase()+p.role.slice(1) : '—';
+
+            // Role-specific panel
+            const panel = document.getElementById('profileRolePanel');
+            const content = document.getElementById('profileRoleContent');
+            const title = document.getElementById('profileRolePanelTitle');
+            if (!panel || !content) return;
+
+            const makeItem = (label, val) => `<div><p style="font-size:.75rem;color:var(--gray-400);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.25rem;">${label}</p><p style="color:var(--gray-800);font-weight:500;">${val ?? '—'}</p></div>`;
+
+            if (p.role === 'patient') {
+                if (title) title.textContent = 'Patient Details';
+                content.innerHTML = makeItem('Medical History', p.medicalHistory) + makeItem('Upcoming Appointments', p.upcomingAppointments) + makeItem('Outstanding Balance', '$'+Number(p.outstandingBalance||0).toFixed(2));
+                panel.style.display = '';
+            } else if (p.role === 'doctor') {
+                if (title) title.textContent = 'Doctor Details';
+                content.innerHTML = makeItem('Specialization', p.specialization) + makeItem('Working Hours', p.workingHours) + makeItem('Total Patients', p.totalPatients) + makeItem("Today's Appointments", p.todayAppointments);
+                panel.style.display = '';
+            } else if (p.role === 'receptionist') {
+                if (title) title.textContent = 'Receptionist Details';
+                content.innerHTML = makeItem('Registered Patients', p.registeredPatients) + makeItem('Processed Payments', p.processedPayments);
+                panel.style.display = '';
+            }
+        } catch (e) { console.error('Profile error:', e.message); }
+    }
+
+    // ============================================================
     //  PATIENTS
     // ============================================================
     async function loadPatients() {
@@ -367,6 +455,7 @@
                 tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--gray-400);">No patients found.</td></tr>';
                 return;
             }
+            const canManage = isReceptionist();
             tbody.innerHTML = list.map(p => `
                 <tr>
                     <td>${p.Patient_ID}</td>
@@ -374,12 +463,13 @@
                     <td>${p.Last_Name}</td>
                     <td>${p.Gender || '—'}</td>
                     <td>${p.Phone || '—'}</td>
-                    <td>${p.Email || '—'}</td>
-                    <td>
-                        <button class="delete-btn" onclick="deletePatient(${p.Patient_ID})">Delete</button>
-                    </td>
+                    <td style="font-weight:600;color:var(--primary);">${p.Doctor_Name || 'Not Assigned'}</td>
+                    <td>${canManage ? `<button class="delete-btn" onclick="deletePatient(${p.Patient_ID})">Delete</button>` : '—'}</td>
                 </tr>
             `).join('');
+            // Hide add button if not receptionist
+            const addPatBtn = document.querySelector('#patients .add-btn');
+            if (addPatBtn) addPatBtn.style.setProperty('display', canManage ? '' : 'none', 'important');
         } catch (e) {
             tbody.innerHTML = `<tr><td colspan="7" style="color:var(--danger);text-align:center;">${e.message}</td></tr>`;
         }
@@ -401,6 +491,7 @@
                     email:         document.getElementById('email').value || null,
                     address:       document.getElementById('address').value || null,
                     medicalHistory:document.getElementById('medicalHistory').value || null,
+                    doctorId:      document.getElementById('patientDoctor').value || null,
                 }),
             });
             toast('Patient added successfully!');
@@ -423,6 +514,15 @@
         }
     }
 
+    async function populatePatientDoctorDropdown() {
+        const sel = document.getElementById('patientDoctor');
+        if (!sel) return;
+        try {
+            const doctors = await apiFetch('/doctors');
+            sel.innerHTML = '<option value="">Select doctor</option>' + doctors.map(d => `<option value="${d.Doctor_ID}">${d.Name}</option>`).join('');
+        } catch (_) {}
+    }
+
     // ============================================================
     //  DOCTORS
     // ============================================================
@@ -442,9 +542,7 @@
                     <td>${d.Phone || '—'}</td>
                     <td>${d.Email || '—'}</td>
                     <td>${d.WorkingHours || '—'}</td>
-                    <td>
-                        <button class="delete-btn" onclick="deleteDoctor(${d.Doctor_ID})">Delete</button>
-                    </td>
+                    <td>${isReceptionist() ? `<button class="delete-btn" onclick="deleteDoctor(${d.Doctor_ID})">Delete</button>` : '—'}</td>
                 </tr>
             `).join('');
         } catch (e) {
@@ -508,13 +606,16 @@
                     <td>${statusBadge(a.Status)}</td>
                     <td>${a.Reason || '—'}</td>
                     <td>
-                        <button class="delete-btn" onclick="deleteAppointment(${a.Appointment_ID})">Delete</button>
+                        ${(isReceptionist() || isDoctor()) ? `<button class="delete-btn" onclick="deleteAppointment(${a.Appointment_ID})">Delete</button>` : '—'}
                     </td>
                 </tr>
             `).join('');
         } catch (e) {
             tbody.innerHTML = `<tr><td colspan="8" style="color:var(--danger);text-align:center;">${e.message}</td></tr>`;
         }
+        // Hide add button if not receptionist
+        const addApptBtn = document.querySelector('#appointments .add-btn');
+        if (addApptBtn) addApptBtn.style.display = (isReceptionist() || isDoctor()) ? '' : 'none';
     }
 
     async function populateApptDropdowns() {
@@ -624,7 +725,7 @@
                     <td>${p.Payment_Date ? p.Payment_Date.slice(0,10) : '—'}</td>
                     <td>#${p.Invoice_ID}</td>
                     <td style="color:var(--gray-500);font-size:.85rem;">${p.Notes || '—'}</td>
-                    <td>${isAdmin() ? `<button class="edit-btn" style="background:var(--danger);color:#fff;" onclick="deletePayment(${p.Payment_ID})">Delete</button>` : ''}</td>
+                    <td>${isReceptionist() ? `<button class="edit-btn" style="background:var(--danger);color:#fff;" onclick="deletePayment(${p.Payment_ID})">Delete</button>` : ''}</td>
                 </tr>
             `).join('');
             // Update payment count
@@ -668,6 +769,9 @@
             const s = await apiFetch('/dashboard/stats');
             const unpaidEl = document.getElementById('pay-unpaid');
             if (unpaidEl) unpaidEl.textContent = s.unpaidInvoices !== undefined ? s.unpaidInvoices : '—';
+            
+            const revenueEl = document.getElementById('pay-revenue');
+            if (revenueEl) revenueEl.textContent = s.totalRevenue !== undefined ? '$' + Number(s.totalRevenue).toLocaleString() : '—';
         } catch (_) {}
     }
 
@@ -675,9 +779,13 @@
         const sel = document.getElementById('payInvoice');
         if (!sel) return;
         try {
-            const list = await apiFetch('/invoices');
-            sel.innerHTML = '<option value="">Select invoice / patient</option>' +
-                list.map(i => `<option value="${i.Invoice_ID}">#${i.Invoice_ID} — ${i.Patient_Name || 'Patient'} ($${Number(i.Final_Amount).toLocaleString()}) [${i.Status}]</option>`).join('');
+            const list = await apiFetch('/payments/unpaid-patients');
+            if (!list.length) {
+                sel.innerHTML = '<option value="">No outstanding balances ($0.00)</option>';
+                return;
+            }
+            sel.innerHTML = '<option value="">Select Patient — Balance</option>' +
+                list.map(r => `<option value="${r.Invoice_ID}">${r.Patient_Name} ($${Number(r.Remaining_Balance).toFixed(2)})</option>`).join('');
         } catch (_) {}
     }
 
@@ -796,7 +904,5 @@
     if (isAuthenticated()) {
         showPage('dashboard');
     } else {
-        // Show only login page — hide sidebar nav items for unauthenticated state
-        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-        document.getElementById('login').classList.add('active');
+        showAuthOverlay();
     }
