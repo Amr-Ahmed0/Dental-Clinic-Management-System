@@ -1,117 +1,46 @@
-# 🦷 Dental Clinic Management System
+# Dental Clinic Database System
 
-> **Full-Stack clinic management platform built with Express.js, SQL Server, and Vanilla JavaScript**
+An academic relational database project designed in **Microsoft SQL Server** to model dental clinic operations: patients, doctors, appointments, visits, treatments, invoices, and payments.
 
-A scalable solution designed to simplify and automate dental clinic operations — from patient records to billing and analytics.
+## Why This Design
 
----
+Clinic records, visits, and billing quickly become inconsistent without strict relational rules. This schema enforces primary keys, foreign keys, unique 1:1 links (`Appointment → Visit → Invoice`), a many-to-many junction table (`Visit_Treatment`), and check constraints directly at the database level.
 
-## 📌 Overview
+## ER Diagram
 
-This system helps clinics manage daily operations efficiently through:
+![Dental Clinic ER Diagram](database/diagrams/er-diagram.png)
 
-- 👤 **Patient & Doctor Management**  
-- 📅 **Appointment Scheduling**  
-- 🦷 **Treatment Tracking**  
-- 💰 **Billing & Payment System**  
-- 📊 **Real-Time Dashboard & Insights**  
+## Relational Schema
 
----
+![Dental Clinic Schema Diagram](database/diagrams/schema-diagram.png)
 
-## 📁 Project Structure
+| Table | Purpose |
+|-------|---------|
+| `dbo.Patient` | Patient records and medical history |
+| `dbo.Doctor` | Doctor profiles, specialties, and working hours |
+| `dbo.Treatment` | Available treatments and pricing |
+| `dbo.Appointment` | Scheduled appointments (`DATE` + `TIME`, status check) |
+| `dbo.Visit` | One visit per appointment (`UNIQUE` FK) |
+| `dbo.Visit_Treatment` | Junction table linking visits and treatments (`M:N`) |
+| `dbo.Invoice` | One invoice per visit with non-negative amount checks |
+| `dbo.Payment` | Payments linked to invoices with payment method constraints |
 
+## How to Run (MS SQL Server)
+
+Run the scripts in order using SQL Server Management Studio (SSMS) or `sqlcmd`:
+
+1. `database/schema.sql` — creates the `DentalClinicSystem` database, tables, and constraints.
+2. `database/seed.sql` — inserts sample rows safely (`IF NOT EXISTS`).
+3. `database/queries.sql` — runs analytical `JOIN` and `GROUP BY` queries aligned with the schema.
+
+## Project Structure
+
+```text
+database/
+  schema.sql
+  seed.sql
+  queries.sql
+  diagrams/
+    er-diagram.png
+    schema-diagram.png
 ```
-dental-clinic/
-├── src/                        ← Backend (Node.js / Express)
-│   ├── server.js               ← Entry point
-│   ├── app.js                  ← Express app config
-│   ├── config/
-│   │   └── db.js               ← SQL Server connection pool
-│   ├── routes/
-│   │   ├── index.js            ← Route aggregator
-│   │   ├── patients.routes.js
-│   │   ├── doctors.routes.js
-│   │   ├── appointments.routes.js
-│   │   ├── treatments.routes.js
-│   │   ├── visits.routes.js
-│   │   ├── invoices.routes.js
-│   │   ├── payments.routes.js
-│   │   └── dashboard.routes.js
-│   └── middleware/
-│       └── errorHandler.js
-├── Frontend/                   ← Frontend (HTML / CSS / JS)
-│   ├── index.html
-│   ├── css/
-│   │   └── style.css
-│   └── js/
-│       └── script.js
-├── Database/
-│   ├── schema.sql              ← Creates all tables
-│   ├── seed.sql                ← Sample data
-│   ├── migration_auth_and_payment_notes.sql
-│   └── Querys.sql
-│
-├── package.json
-├── package-lock.json
-├── .env
-└── .gitignore
-```
----
-
-
-## 🔌 API Endpoints Reference
-
-Base URL: `http://localhost:5000/api`
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/health` | Health check |
-| GET | `/dashboard/stats` | Overview counts + revenue |
-| GET | `/dashboard/today-appointments` | Today's appointments |
-| GET | `/dashboard/appointments-with-names` | All appointments with names |
-| GET / POST | `/patients` | List / Create patients |
-| GET / PUT / DELETE | `/patients/:id` | Get / Update / Delete patient |
-| GET / POST | `/doctors` | List / Create doctors |
-| GET / PUT / DELETE | `/doctors/:id` | Get / Update / Delete doctor |
-| GET / POST | `/appointments` | List / Create appointments |
-| GET / PUT / DELETE | `/appointments/:id` | Get / Update / Delete appointment |
-| GET / POST | `/treatments` | List / Create treatments |
-| GET / PUT / DELETE | `/treatments/:id` | Get / Update / Delete treatment |
-| GET / POST | `/visits` | List / Create visits |
-| GET | `/visits/:id` | Get visit details |
-| GET / POST | `/visits/:id/treatments` | Treatments for a visit |
-| GET / POST | `/invoices` | List / Create invoices |
-| GET / PUT / DELETE | `/invoices/:id` | Get / Update / Delete invoice |
-| GET / POST | `/payments` | List / Create payments |
-| GET | `/payments/:id` | Get payment details |
-
-
-
----
-
-
-## 🚀 Getting Started
-
-Follow these steps to set up and run the project locally:
-
----
-
-### 📥 1. Clone the repository
-
-```bash
-git clone https://github.com/Amr-Ahmed0/Dental-Clinic-Management-System.git
-cd Dental-Clinic-Management-System
-
-npm install
-
-PORT=5000
-DB_SERVER=localhost
-DB_NAME=MedicalSystem
-DB_USER=your_username
-DB_PASSWORD=your_password
-
-npm start
-
-http://localhost:5000
-```
-
